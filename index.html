@@ -182,8 +182,8 @@
     color:#fff;
   }
   .toggle button.active.hold{
-    background:#b8860b;
-    border-color:#b8860b;
+    background:#e67e22;
+    border-color:#e67e22;
     color:#fff;
   }
   .conditional{
@@ -341,16 +341,15 @@
         <label class="required" for="installationGrund">Grund, warum nicht abgeschlossen</label>
         <div class="voice-row">
           <textarea id="installationGrund" placeholder="Grund eintippen oder Mikrofon nutzen…"></textarea>
-          <button type="button" class="mic-btn" id="micBtn" aria-label="Spracheingabe starten">🎤</button>
+          <button type="button" class="mic-btn" data-target="installationGrund" aria-label="Spracheingabe starten">🎤</button>
         </div>
-        <p class="hint" id="micHint">Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.</p>
+        <p class="hint mic-hint" data-target="installationGrund">Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.</p>
       </div>
     </div>
     <div class="field">
       <label>MOT quittiert?</label>
       <div class="toggle" data-group="mot">
         <button type="button" data-value="Ja">Ja</button>
-        <button type="button" data-value="Nein">Nein</button>
         <button type="button" data-value="OnHold">OnHold</button>
       </div>
     </div>
@@ -372,7 +371,11 @@
       </div>
       <div class="field">
         <label class="required" for="bepKontakt">Mit wem muss der Zugang organisiert werden?</label>
-        <input type="text" id="bepKontakt" placeholder="Name, Rolle, Telefonnummer">
+        <div class="voice-row">
+          <textarea id="bepKontakt" placeholder="Name, Rolle, Telefonnummer – eintippen oder Mikrofon nutzen…"></textarea>
+          <button type="button" class="mic-btn" data-target="bepKontakt" aria-label="Spracheingabe starten">🎤</button>
+        </div>
+        <p class="hint mic-hint" data-target="bepKontakt">Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.</p>
       </div>
     </div>
   </div>
@@ -405,7 +408,11 @@
     </div>
     <div class="field">
       <label for="zeBemerkung">Bemerkung (z. B. wem die Garagenbox gehört, Kellernummer)</label>
-      <textarea id="zeBemerkung" placeholder="z. B. Garagenbox Nr. 4 gehört Familie Meier, Keller Nr. 12…"></textarea>
+      <div class="voice-row">
+        <textarea id="zeBemerkung" placeholder="z. B. Garagenbox Nr. 4 gehört Familie Meier, Keller Nr. 12… – eintippen oder Mikrofon nutzen"></textarea>
+        <button type="button" class="mic-btn" data-target="zeBemerkung" aria-label="Spracheingabe starten">🎤</button>
+      </div>
+      <p class="hint mic-hint" data-target="zeBemerkung">Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.</p>
     </div>
     <div class="field">
       <label for="zeZeitaufwand">Zeitaufwand für ZE</label>
@@ -441,7 +448,11 @@
           <label for="geCheck">GE</label>
         </div>
       </div>
-      <textarea id="fdGeBemerkung" placeholder="Bemerkung zu FD/GE (optional)…"></textarea>
+      <div class="voice-row">
+        <textarea id="fdGeBemerkung" placeholder="Bemerkung zu FD/GE (optional) – eintippen oder Mikrofon nutzen…"></textarea>
+        <button type="button" class="mic-btn" data-target="fdGeBemerkung" aria-label="Spracheingabe starten">🎤</button>
+      </div>
+      <p class="hint mic-hint" data-target="fdGeBemerkung">Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.</p>
     </div>
   </div>
 
@@ -449,8 +460,8 @@
     <h2>Fotos</h2>
     <div class="photo-zone" id="photoZone">
       <div class="icon">📷</div>
-      <strong>Foto aufnehmen oder auswählen</strong>
-      <p>z. B. BEP, Zähler, Installation</p>
+      <strong>Alle Fotos von Installation hier hochladen</strong>
+      <p>z. B. BEP, Zähler, OTO, Abschlussfotos</p>
     </div>
     <input type="file" id="photoInput" accept="image/*" capture="environment" multiple>
     <div class="thumbs" id="thumbs"></div>
@@ -459,7 +470,11 @@
   <div class="card">
     <h2>Allgemeine Bemerkungen</h2>
     <div class="field">
-      <textarea id="bemerkungen" placeholder="Weitere Hinweise zum Einsatz…"></textarea>
+      <div class="voice-row">
+        <textarea id="bemerkungen" placeholder="Weitere Hinweise zum Einsatz… – eintippen oder Mikrofon nutzen"></textarea>
+        <button type="button" class="mic-btn" data-target="bemerkungen" aria-label="Spracheingabe starten">🎤</button>
+      </div>
+      <p class="hint mic-hint" data-target="bemerkungen">Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.</p>
     </div>
   </div>
 
@@ -504,76 +519,83 @@
     document.getElementById('zugSonstigesBlock').classList.toggle('show', e.target.checked);
   });
 
-  // ---- Voice input (Web Speech API) for installation reason ----
-  (function setupVoiceInput(){
-    const micBtn = document.getElementById('micBtn');
-    const textarea = document.getElementById('installationGrund');
-    const hint = document.getElementById('micHint');
+  // ---- Voice input (Web Speech API) for all mic-enabled fields ----
+  (function setupVoiceInputs(){
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micButtons = document.querySelectorAll('.mic-btn');
+    let activeStopFn = null; // ensures only one recording runs at a time
 
-    if (!SpeechRecognition) {
-      hint.textContent = 'Spracheingabe wird in diesem Browser nicht unterstützt. Bitte Text eintippen.';
-      micBtn.disabled = true;
-      micBtn.style.opacity = '0.4';
-      return;
-    }
+    micButtons.forEach(micBtn => {
+      const targetId = micBtn.dataset.target;
+      const textarea = document.getElementById(targetId);
+      const hint = document.querySelector(`.mic-hint[data-target="${targetId}"]`);
 
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'de-CH';
-    recognition.continuous = true;
-    recognition.interimResults = true;
+      if (!SpeechRecognition) {
+        if (hint) hint.textContent = 'Spracheingabe wird in diesem Browser nicht unterstützt. Bitte Text eintippen.';
+        micBtn.disabled = true;
+        micBtn.style.opacity = '0.4';
+        return;
+      }
 
-    let isRecording = false;
-    let baseText = '';
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'de-CH';
+      recognition.continuous = true;
+      recognition.interimResults = true;
 
-    recognition.onresult = (event) => {
-      let finalTranscript = '';
-      let interimTranscript = '';
-      for (let i = 0; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          finalTranscript += event.results[i][0].transcript;
-        } else {
-          interimTranscript += event.results[i][0].transcript;
+      let isRecording = false;
+      let baseText = '';
+
+      recognition.onresult = (event) => {
+        let finalTranscript = '';
+        let interimTranscript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript;
+          } else {
+            interimTranscript += event.results[i][0].transcript;
+          }
         }
-      }
-      textarea.value = (baseText + ' ' + finalTranscript + ' ' + interimTranscript).trim();
-    };
+        textarea.value = (baseText + ' ' + finalTranscript + ' ' + interimTranscript).trim();
+      };
 
-    recognition.onerror = (event) => {
-      hint.textContent = 'Fehler bei der Spracherkennung: ' + event.error + '. Bitte erneut versuchen oder Text eintippen.';
-      stopRecording();
-    };
-
-    recognition.onend = () => {
-      if (isRecording) {
-        // Restart automatically if it stopped unexpectedly while still "recording"
-        try { recognition.start(); } catch(e) { stopRecording(); }
-      }
-    };
-
-    function startRecording(){
-      baseText = textarea.value.trim();
-      isRecording = true;
-      micBtn.classList.add('recording');
-      micBtn.textContent = '⏹';
-      hint.textContent = 'Aufnahme läuft… nochmals tippen, um zu stoppen.';
-      try { recognition.start(); } catch(e) { /* already started */ }
-    }
-
-    function stopRecording(){
-      isRecording = false;
-      micBtn.classList.remove('recording');
-      micBtn.textContent = '🎤';
-      hint.textContent = 'Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.';
-      try { recognition.stop(); } catch(e) { /* ignore */ }
-    }
-
-    micBtn.addEventListener('click', () => {
-      if (isRecording) {
+      recognition.onerror = (event) => {
+        if (hint) hint.textContent = 'Fehler bei der Spracherkennung: ' + event.error + '. Bitte erneut versuchen oder Text eintippen.';
         stopRecording();
-      } else {
-        startRecording();
+      };
+
+      recognition.onend = () => {
+        if (isRecording) {
+          try { recognition.start(); } catch(e) { stopRecording(); }
+        }
+      };
+
+      function startRecording(){
+        if (activeStopFn) activeStopFn(); // stop any other running recording first
+        baseText = textarea.value.trim();
+        isRecording = true;
+        micBtn.classList.add('recording');
+        micBtn.textContent = '⏹';
+        if (hint) hint.textContent = 'Aufnahme läuft… nochmals tippen, um zu stoppen.';
+        activeStopFn = stopRecording;
+        try { recognition.start(); } catch(e) { /* already started */ }
       }
+
+      function stopRecording(){
+        isRecording = false;
+        micBtn.classList.remove('recording');
+        micBtn.textContent = '🎤';
+        if (hint) hint.textContent = 'Mikrofon tippen und sprechen – der Text wird automatisch eingefügt.';
+        if (activeStopFn === stopRecording) activeStopFn = null;
+        try { recognition.stop(); } catch(e) { /* ignore */ }
+      }
+
+      micBtn.addEventListener('click', () => {
+        if (isRecording) {
+          stopRecording();
+        } else {
+          startRecording();
+        }
+      });
     });
   })();
 
@@ -699,93 +721,151 @@
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.text('Einsatzbericht', pageWidth - margin, 20, { align: 'right' });
-    y = 36;
+    y = 38;
     doc.setTextColor(35, 40, 43);
 
-    function sectionTitle(title){
-      checkPageBreak(10);
+    const cardPad = 7;
+    const lineHeight = 6.2;
+    const rowGap = 2.5;
+
+    // Pre-measure a row (label + value, possibly wrapped) and return its height in mm
+    function measureRow(label, value){
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      const labelText = label + ':';
+      doc.setFont('helvetica', 'bold');
+      const labelWidth = doc.getTextWidth(labelText) + 2.5;
+      doc.setFont('helvetica', 'normal');
+      const valueLines = doc.splitTextToSize(value || '-', pageWidth - margin*2 - cardPad*2 - labelWidth);
+      return { height: Math.max(lineHeight, valueLines.length * lineHeight), valueLines, labelWidth, labelText };
+    }
+
+    function measureParagraph(label, text){
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      const lines = doc.splitTextToSize(text || '-', pageWidth - margin*2 - cardPad*2);
+      return { height: lineHeight + lines.length * lineHeight, lines };
+    }
+
+    // items: array of {type:'row', label, value} or {type:'paragraph', label, value}
+    function sectionCard(title, items){
+      // Measure total content height first
+      let contentHeight = 0;
+      const measured = items.map(item => {
+        if (item.type === 'row') {
+          const m = measureRow(item.label, item.value);
+          contentHeight += m.height + rowGap;
+          return { ...item, m };
+        } else {
+          const m = measureParagraph(item.label, item.value);
+          contentHeight += m.height + rowGap;
+          return { ...item, m };
+        }
+      });
+      const titleBlockHeight = 11;
+      const cardHeight = titleBlockHeight + contentHeight + cardPad;
+
+      checkPageBreak(cardHeight + 8);
+
+      // Draw card background
+      doc.setFillColor(247, 249, 250);
+      doc.setDrawColor(222, 226, 230);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(margin, y, pageWidth - margin*2, cardHeight, 2.5, 2.5, 'FD');
+
+      // Accent bar on the left
+      doc.setFillColor(46, 140, 210);
+      doc.roundedRect(margin, y, 1.6, cardHeight, 0.8, 0.8, 'F');
+
+      let cy = y + cardPad;
+      const cx = margin + cardPad;
+
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
       doc.setTextColor(31, 106, 163);
-      doc.text(title.toUpperCase(), margin, y);
-      y += 2;
+      doc.text(title.toUpperCase(), cx, cy);
+      cy += titleBlockHeight - 4;
       doc.setDrawColor(218, 221, 224);
-      doc.line(margin, y, pageWidth - margin, y);
-      y += 7;
+      doc.setLineWidth(0.3);
+      doc.line(cx, cy, margin + (pageWidth - margin*2) - cardPad, cy);
+      cy += 7;
+
       doc.setTextColor(35, 40, 43);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10.5);
+
+      measured.forEach(item => {
+        if (item.type === 'row') {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10.5);
+          doc.text(item.m.labelText, cx, cy);
+          doc.setFont('helvetica', 'normal');
+          doc.text(item.m.valueLines, cx + item.m.labelWidth, cy);
+          cy += item.m.height + rowGap;
+        } else {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10.5);
+          doc.text(item.label + ':', cx, cy);
+          cy += lineHeight;
+          doc.setFont('helvetica', 'normal');
+          doc.text(item.m.lines, cx, cy);
+          cy += item.m.lines.length * lineHeight + rowGap;
+        }
+      });
+
+      y += cardHeight + 8;
     }
 
-    function row(label, value){
-      checkPageBreak(8);
-      doc.setFont('helvetica', 'bold');
-      const labelText = label + ':';
-      doc.text(labelText, margin, y);
-      const labelWidth = doc.getTextWidth(labelText) + 2.5;
-      doc.setFont('helvetica', 'normal');
-      const valueLines = doc.splitTextToSize(value || '-', pageWidth - margin*2 - labelWidth);
-      doc.text(valueLines, margin + labelWidth, y);
-      y += Math.max(6, valueLines.length * 5.2);
-    }
+    sectionCard('Techniker & Auftrag', [
+      { type: 'row', label: 'Techniker', value: data.techniker },
+      { type: 'row', label: 'Order ID', value: data.orderId },
+      { type: 'row', label: 'OTO', value: data.bnr },
+    ]);
 
-    function paragraph(label, text){
-      checkPageBreak(8);
-      doc.setFont('helvetica', 'bold');
-      doc.text(label + ':', margin, y);
-      y += 5.5;
-      doc.setFont('helvetica', 'normal');
-      const lines = doc.splitTextToSize(text || '-', pageWidth - margin*2);
-      checkPageBreak(lines.length * 5.2);
-      doc.text(lines, margin, y);
-      y += lines.length * 5.2 + 2;
-    }
-
-    sectionTitle('Techniker & Auftrag');
-    row('Techniker', data.techniker);
-    row('Order ID', data.orderId);
-    row('OTO', data.bnr);
-    y += 3;
-
-    sectionTitle('Status Installation');
-    row('Installation abgeschlossen', data.installation);
+    const installationItems = [
+      { type: 'row', label: 'Installation abgeschlossen', value: data.installation },
+    ];
     if (data.installation === 'Nein') {
-      paragraph('Grund', data.installationGrund);
+      installationItems.push({ type: 'paragraph', label: 'Grund', value: data.installationGrund });
     }
-    row('MOT quittiert', data.mot);
-    y += 3;
+    installationItems.push({ type: 'row', label: 'MOT quittiert', value: data.mot });
+    sectionCard('Status Installation', installationItems);
 
-    sectionTitle('BEP');
-    row('BEP zugänglich', data.bep);
-    if (data.bep === 'Nein') {
-      row('Standort BEP', data.bepStandort);
-      row('Zugang organisieren mit', data.bepKontakt);
-    }
-    y += 3;
+    const bepItems = [
+      { type: 'row', label: 'BEP zugänglich', value: data.bep },
+    ];
+    bepItems.push({ type: 'row', label: 'Standort BEP', value: data.bep === 'Nein' ? data.bepStandort : '-' });
+    bepItems.push({ type: 'row', label: 'Zugang organisieren mit', value: data.bep === 'Nein' ? data.bepKontakt : '-' });
+    sectionCard('BEP', bepItems);
 
-    sectionTitle('Zweite Erschliessung');
-    row('Weitere Zugänge', data.zugaenge.length ? data.zugaenge.join(', ') : 'Keine angegeben');
-    if (data.zeBemerkung) {
-      paragraph('Bemerkung', data.zeBemerkung);
-    }
-    row('Zeitaufwand für ZE', data.zeZeitaufwand || '-');
-    y += 3;
+    const zeItems = [
+      { type: 'row', label: 'Weitere Zugänge', value: data.zugaenge.length ? data.zugaenge.join(', ') : 'Keine angegeben' },
+      { type: 'paragraph', label: 'Bemerkung', value: data.zeBemerkung },
+      { type: 'row', label: 'Zeitaufwand für ZE', value: data.zeZeitaufwand || '-' },
+    ];
+    sectionCard('Zweite Erschliessung', zeItems);
 
-    sectionTitle('FD / GE');
-    row('Benötigt', data.fdGe.length ? data.fdGe.join(' + ') : 'Keine angegeben');
-    if (data.fdGeBemerkung) {
-      paragraph('Bemerkung', data.fdGeBemerkung);
-    }
-    y += 3;
+    const fdGeItems = [
+      { type: 'row', label: 'Benötigt', value: data.fdGe.length ? data.fdGe.join(' + ') : 'Keine angegeben' },
+      { type: 'paragraph', label: 'Bemerkung', value: data.fdGeBemerkung },
+    ];
+    sectionCard('FD / GE', fdGeItems);
 
-    sectionTitle('Allgemeine Bemerkungen');
-    paragraph('Bemerkungen', data.bemerkungen);
+    sectionCard('Allgemeine Bemerkungen', [
+      { type: 'paragraph', label: 'Bemerkungen', value: data.bemerkungen },
+    ]);
 
     // Photos
     if (photos.length > 0) {
       doc.addPage();
       y = 18;
-      sectionTitle('Fotos');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(31, 106, 163);
+      doc.text('FOTOS', margin, y);
+      y += 2;
+      doc.setDrawColor(218, 221, 224);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 9;
+      doc.setTextColor(35, 40, 43);
       const imgSize = 85;
       const gap = 8;
       let x = margin;
